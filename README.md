@@ -184,7 +184,13 @@ The source implementation's automatic Kali and logging-disabled paths, metric ex
 
 ## Investigation JSON
 
-Lambda returns and publishes the same schema `3.0` record. See the [fictional example](examples/investigation.json) and [sanitized captured Kali message](examples/kali-automatic.sanitized.json).
+Lambda returns and publishes the same schema `3.0` record. Examples:
+
+- [Fictional investigation record](examples/investigation.json)
+- [Sanitized captured Kali message](examples/kali-automatic.sanitized.json)
+- [Sanitized captured logging-disabled message](examples/logging-disabled-automatic.sanitized.json)
+
+The captured examples preserve the recorded structure, counts, timestamps, and assessment wording, with identifiers, source addresses, and network attribution replaced. Sanitized references cannot retrieve the original evidence.
 
 | Section | Contents |
 |---|---|

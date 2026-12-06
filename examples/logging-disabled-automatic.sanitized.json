@@ -1,0 +1,164 @@
+{
+  "schema_version": "3.0",
+  "record_type": "investigation",
+  "investigation_id": "case-example-logging-disabled-automatic",
+  "status": "assessed",
+  "finding": {
+    "id": "example-logging-disabled-finding",
+    "type": "Stealth:IAMUser/CloudTrailLoggingDisabled",
+    "original_severity": 2,
+    "account_id": "123456789012",
+    "region": "us-east-1"
+  },
+  "collection": {
+    "source": "cloudtrail_event_history",
+    "status": "complete",
+    "search_attribute": "AccessKeyId",
+    "search_value": "AKIAIOSFODNN7EXAMPLE",
+    "principal_id": "AIDAEXAMPLEPRINCIPAL1",
+    "principal_verified": true,
+    "query_start": "2026-12-06T10:21:03+00:00",
+    "query_end": "2026-12-06T16:33:44.345621+00:00",
+    "events_processed": 2,
+    "events_retained_for_model": 2,
+    "events_omitted_from_model": 0,
+    "limits_reached": [],
+    "errors": [],
+    "coverage_notes": [
+      "One identity, account, and region; CloudTrail management events only.",
+      "Complete means no reported gap in this specific query.",
+      "Processed counts cover unique principal-matched events examined, not the full history."
+    ]
+  },
+  "observations": {
+    "producer": "python",
+    "scope": "events_retained_for_model",
+    "activity_start": "2026-12-06T16:21:03Z",
+    "activity_end": "2026-12-06T16:21:03Z",
+    "event_counts": {
+      "total": 2,
+      "read": 1,
+      "write": 1,
+      "unknown_activity": 0,
+      "error_reported": 0,
+      "no_error_reported": 2,
+      "missing_source_address": 0,
+      "missing_user_agent": 0,
+      "missing_service": 0,
+      "missing_api_identity": 0
+    },
+    "services": [
+      "cloudtrail.amazonaws.com"
+    ],
+    "source_addresses": [
+      "192.0.2.10"
+    ],
+    "user_agents": [
+      "Boto3/1.43.61 md/Botocore#1.43.127 md/awscrt#0.38.0 ua/2.1 os/macos#25.2.0 md/arch#arm64 lang/python#3.12.13 md/pyimpl#CPython m/e,E,Z,b cfg/retry-mode#standard Botocore/1.43.127 GuardDutyInvestigator-authorized-isolated-validation"
+    ],
+    "read_calls": [
+      "cloudtrail.amazonaws.com:GetTrailStatus"
+    ],
+    "write_calls": [
+      "cloudtrail.amazonaws.com:StopLogging"
+    ],
+    "unknown_activity_calls": [],
+    "omitted_unique_values": {
+      "services": 0,
+      "source_addresses": 0,
+      "user_agents": 0,
+      "read_calls": 0,
+      "write_calls": 0,
+      "unknown_activity_calls": 0
+    }
+  },
+  "assessment": {
+    "producer": "model",
+    "status": "generated",
+    "analyst_review_required": true,
+    "summary": "GuardDuty finding Stealth:IAMUser/CloudTrailLoggingDisabled alleges that IAM user example-validation-user (long-term access key AKIAIOSFODNN7EXAMPLE) disabled CloudTrail trail example-validation-trail in account 123456789012. CloudTrail evidence confirms a StopLogging write call and a GetTrailStatus read call, both recorded in the same second (2026-12-06T16:21:03Z), with no error reported for either. Both calls originated from 192.0.2.10 (geolocated to Example City, Example Region; ASN 64500, Example Network). The user-agent string contains the token 'GuardDutyInvestigator-authorized-isolated-validation', which may indicate an authorized validation or testing workflow, though user-agent strings can be spoofed and do not confirm intent or authorization. The trail targeted appears to be a validation-named resource. Whether this action was authorized requires out-of-band confirmation.",
+    "timeline_summary": "At 2026-12-06T16:21:03Z, IAM user example-validation-user issued both a StopLogging write call and a GetTrailStatus read call against trail example-validation-trail, recorded in the same second from IP 192.0.2.10. No errors were reported for either call. GuardDuty generated the finding approximately 12 minutes later at 16:33:34Z. The query window covered 2026-12-06T10:21:03Z to 16:33:44Z; only these two events were returned.",
+    "evidence_ids": [
+      "event-001",
+      "event-002",
+      "guardduty:example-logging-disabled-finding"
+    ],
+    "missing_context": [
+      "It is unknown whether the StopLogging action was part of an authorized test or validation workflow, despite the suggestive user-agent token 'GuardDutyInvestigator-authorized-isolated-validation'.",
+      "No events outside the single second of activity were returned; it is unknown whether additional API calls by this principal occurred outside the query window or in other regions.",
+      "The trail name 'example-validation-trail' suggests a validation resource, but it is unknown whether this trail is production, test, or ephemeral.",
+      "Long-term access key AKIAIOSFODNN7EXAMPLE is associated with an IAM user; it is unknown whether this key is expected to be in active use or whether its use from a Example Network IP is consistent with normal access patterns.",
+      "It is unknown whether the trail was subsequently re-enabled or deleted after the StopLogging call.",
+      "No MFA or session context is available for this IAM user call; it is unknown whether MFA was enforced for this action."
+    ],
+    "recommended_next_steps": [
+      "Confirm with the team responsible for 'example-validation-user' whether this StopLogging action was an authorized, planned validation activity matching the user-agent label.",
+      "Check whether trail example-validation-trail was re-enabled or deleted after this event, and whether it is a production or test resource.",
+      "Review whether IP 192.0.2.10 (Example Network) is a known or expected source for this IAM user's activity.",
+      "Audit the long-term access key AKIAIOSFODNN7EXAMPLE for scope of permissions and whether it should be rotated or replaced with short-term credentials.",
+      "Search for additional CloudTrail activity by this principal in other AWS regions and services during the same period to assess broader scope.",
+      "Verify whether any other trails in the account were affected or if logging gaps exist as a result of this StopLogging call."
+    ],
+    "embedded_instruction_detected": false
+  },
+  "evidence": {
+    "event_ids": [
+      "event-001",
+      "event-002"
+    ],
+    "raw_events_included": false,
+    "storage": "not_archived"
+  },
+  "audit": [
+    {
+      "step": 1,
+      "operation": "cloudtrail.collection",
+      "ok": true,
+      "status": "complete",
+      "returned": 2,
+      "details": {
+        "status": "complete",
+        "account": "123456789012",
+        "region": "us-east-1",
+        "pages": 1,
+        "matched": 2,
+        "returned": 2,
+        "omitted": 0,
+        "redactions": 0,
+        "errors": [],
+        "limits": [],
+        "query": {
+          "LookupAttributes": [
+            {
+              "AttributeKey": "AccessKeyId",
+              "AttributeValue": "AKIAIOSFODNN7EXAMPLE"
+            }
+          ],
+          "StartTime": "2026-12-06T10:21:03+00:00",
+          "EndTime": "2026-12-06T16:33:44.345621+00:00"
+        },
+        "principal_verification": {
+          "mode": "exact",
+          "expected_principal_id": "AIDAEXAMPLEPRINCIPAL1",
+          "matched": 2,
+          "missing": 0,
+          "mismatched": 0
+        }
+      }
+    },
+    {
+      "step": 2,
+      "operation": "bedrock.converse",
+      "ok": true,
+      "prompt_version": "cloudtrail-siem-v8"
+    }
+  ],
+  "agent": {
+    "model_id": "us.anthropic.claude-sonnet-4-6",
+    "framework": "bedrock-converse",
+    "prompt_version": "cloudtrail-siem-v8"
+  },
+  "produced_at": "2026-12-06T16:33:55.531776Z",
+  "request_id": "00000000-0000-4000-8000-000000000001",
+  "event_kind": "eventbridge_guardduty"
+}
