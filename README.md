@@ -180,7 +180,7 @@ Match the finding ID and request ID across the Lambda logs, response, and messag
 
 A manual invocation verifies processing and publication. To verify the automatic route, use a fresh supported finding and require `event_kind: eventbridge_guardduty` in its matching SQS record. See the [demonstration scenarios](docs/validation.md#demonstration-scenarios) for logging-disabled and Kali-marker tests.
 
-The source implementation's automatic Kali path, metric extraction, and controlled EventBridge failure capture were verified in Dev. The [validation record](docs/validation.md#latest-dev-deployment-verification) separates those results from remaining checks. This repository has not been deployed as a separate AWS environment.
+The source implementation's automatic Kali and logging-disabled paths, metric extraction, and controlled EventBridge failure capture were verified in Dev. The [validation record](docs/validation.md#latest-dev-deployment-verification) separates those results from remaining checks. This repository has not been deployed as a separate AWS environment.
 
 ## Investigation JSON
 
@@ -221,7 +221,7 @@ Nine synthetic assessment scenarios exercise supported findings, denied calls, r
 - Redaction is best effort. Raw JSON can contain confidential text or unrecognized secrets. Application logs exclude raw evidence and model responses; separately enabled Bedrock invocation logging may record them.
 - One inference attempt per invocation with a 4,096-token output limit. No tools or repair loop. Prompt injection and incorrect interpretation remain possible.
 - No raw-evidence archive or durable completed-investigation checkpoint. Retries can repeat retrieval and paid inference. FIFO deduplication does not guarantee one assessment per finding.
-- No automatic remediation or installed SIEM consumer. A normal clean-account deployment, live SIEM ingestion, and the current model's authentic logging-disabled assessment remain unverified.
+- No automatic remediation or installed SIEM consumer. A normal clean-account deployment and live SIEM ingestion remain unverified. The two authentic integration cases do not establish general model accuracy.
 
 Charges depend on GuardDuty, model tokens, Lambda, logging, queues, custom metrics, alarms, and optional SNS notifications. Use current [Bedrock pricing](https://aws.amazon.com/bedrock/pricing/) and actual account usage. This is a focused demonstration, not a production readiness claim.
 

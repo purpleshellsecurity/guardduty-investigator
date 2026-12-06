@@ -87,7 +87,7 @@ At the time of that source review, the new controls had not been deployed. The s
 - Review actual model outputs for both supported scenarios, including benign context and insufficient evidence. The successful integration case above does not establish investigation accuracy.
 - Preserve redacted demonstration inputs and outputs with the tested commit and collection metadata.
 - Validate a normal deployment with sufficient concurrency quota and verify the effective function role permissions.
-- Authentic automatic Kali delivery is verified above. Logging-disabled detection and correlation are verified separately; its current-model assessment still needs review before claiming equivalent end-to-end validation for that scenario.
+- Authentic automatic Kali and logging-disabled delivery are verified in the records below. Each assessment still needs analyst review; these individual cases do not establish general accuracy.
 - Validate the intended downstream consumer. Delivery to SQS does not establish SIEM ingestion.
 - Record latency and actual cost; decide how operational alarms and failed-event handling will be owned.
 
@@ -124,3 +124,32 @@ Use only an account and resources you are authorized to test. These procedures g
 - **Kali marker:** Use a disposable identity restricted to read-only calls. AWS's [test script](https://github.com/awslabs/amazon-guardduty-tester/blob/master/lib/common/testResources/scenarios/iam/KaliLinux.sh) makes an IAM `GetUser` request with a Kali-specific user-agent marker. Revoke credentials after the calls, then remove the identity and its policy after correlation. This simulates a spoofable marker, not a confirmed host operating system.
 
 Verify the finding's account, region, exact principal, key, and marked event. For automatic delivery, correlate its SQS finding ID and request ID with Lambda logs and require `event_kind: eventbridge_guardduty`. A synchronous invocation alone does not verify EventBridge.
+
+
+## Authentic logging-disabled end-to-end validation
+
+On December 6, 2026 (America/New_York), the deployed runtime was compared with GuardDuty Investigator commit `682c543954653afe495263a25a018b832001bf64`. All six runtime modules matched byte for byte. The Lambda used `us.anthropic.claude-sonnet-4-6`, prompt `cloudtrail-siem-v8`, and schema 3.0; the automatic EventBridge rule was enabled. No deployment or runtime change was made for this test.
+
+The account was already at its five-trail limit. Creation of a new trail was rejected without changing any existing trail. The unused new bucket was removed. The separate validation trail from the earlier authorized test was verified against its original manifest, purpose tags, bucket, logging state, and delivered logs, then reused. It is separate from the central multi-region trail.
+
+A disposable IAM identity was restricted to `GetTrailStatus` and `StopLogging` on that exact test trail. A temporary key was initially unrecognized before any stop request ran; it was revoked. A replacement key passed a bounded readiness check, then made one status read and one successful stop request. The key was revoked and an Admin call immediately restored the test trail's logging. Secrets remained in process memory and were not written to disk or Git.
+
+| Check | Result |
+|---|---|
+| Native evidence | Exact request ID, key, principal ID, account, region, and test trail matched the CloudTrail StopLogging event; no error reported |
+| GuardDuty detection | Authentic `Stealth:IAMUser/CloudTrailLoggingDisabled`, severity 2.0 (Low); exact test identity and trail matched; no sample finding |
+| Automatic delivery | GuardDuty → EventBridge → Lambda → FIFO SQS; request ID correlated with invocation logs; no manual Lambda invocation |
+| Collection | Complete, two retained events, exact principal verified, no errors, omissions, or limits reached |
+| Observations | One read (`GetTrailStatus`), one write (`StopLogging`); observations exactly matched recomputation from retained redacted JSON |
+| Assessment | Model-generated, root status assessed, valid schema and three valid references: both native event IDs and the finding |
+| Output | 6,728 UTF-8 bytes; full native IDs occur once in the evidence list and the assessment cites its subset |
+| Timing | About 12.5 minutes from the API event to finding creation; the assessment was produced about 12.9 minutes after the event |
+| Cleanup | Test key revoked, policy and identity removed, unused new bucket removed, and only the captured test message acknowledged |
+| Existing resources | Reused validation trail logging restored and its bucket preserved; all five existing trails' configurations, logging states, and event selectors unchanged, including the central trail |
+| Application | Function code, automatic rule, and target unchanged; rule remained enabled |
+
+The assistant reviewed the narrative against the supplied records. It described both calls as recorded in the same second without claiming their relative order or parallel execution, preserved the distinction between query coverage and observed activity, and used “no error reported” wording. It treated the validation user-agent as suggestive but spoofable and did not claim proven authorization, malicious intent, or compromise. No blocking unsupported claim was identified in this response; independent human review remains pending.
+
+The model explicitly stated that it did not know whether the trail was subsequently re-enabled or deleted. That was the correct scope limitation: the restoration was performed by Admin, outside the test identity's query. The CloudTrail records also lacked session/MFA context, which the assessment correctly disclosed. The test harness separately confirmed restoration and unchanged central logging.
+
+The timing is an observed result, not a delivery guarantee. Actual findings, CloudTrail records, SQS output, and cleanup evidence remain private. This verifies one authentic case and does not establish general narrative accuracy, a clean-account installation, or SIEM ingestion.

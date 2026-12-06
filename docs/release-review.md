@@ -30,7 +30,7 @@ An unassessed record can be a successful Lambda invocation. Separate outcome met
 
 The 93-test offline suite covers collection limits and identity matching, SDK request shapes, schema/reference validation, publication, operational wiring, and synthetic assessment scenarios. GitHub CI also checks formatting, lint, types, the CloudFormation schema, and Linux package build/import.
 
-Dev deployment verified all eleven alarm configurations, actual outcome-metric extraction, controlled EventBridge failure capture, two alarm transitions and recovery, and automatic authentic Kali-to-SQS delivery. Notification delivery was not configured or tested. These are integration checks, not proof that every model interpretation is correct.
+Dev deployment verified all eleven alarm configurations, actual outcome-metric extraction, controlled EventBridge failure capture, two alarm transitions and recovery, and automatic authentic Kali-to-SQS delivery. A subsequent authentic logging-disabled finding also completed automatic delivery and current-model assessment. Notification delivery was not configured or tested. These are integration checks, not proof that every model interpretation is correct.
 
 ## Before deploying or upgrading
 
@@ -42,7 +42,7 @@ Dev deployment verified all eleven alarm configurations, actual outcome-metric e
 
 ## Remaining checks and limitations
 
-A normal clean-account deployment, live SIEM ingestion, and the current model's assessment of an authentic logging-disabled finding remain unverified. Detection and CloudTrail correlation for that finding were verified separately.
+A normal clean-account deployment and live SIEM ingestion remain unverified. Both supported finding types have authentic automatic delivery and current-model assessment checks in Dev; these cases do not establish general accuracy. See the [logging-disabled validation](validation.md#authentic-logging-disabled-end-to-end-validation).
 
 Narrative review remains necessary. A captured earlier Kali response speculated about separate callers from user-agent variation; later prompt and synthetic checks reduce known errors without proving general accuracy. See [assessment results](assessment-quality-results.md).
 
