@@ -1,8 +1,10 @@
 # GuardDuty Investigator
 
-GuardDuty Investigator collects CloudTrail activity for selected AWS GuardDuty findings and uses Amazon Bedrock to explain the evidence. It sends a structured JSON assessment to SQS for analyst review and SIEM ingestion.
+GuardDuty Investigator is a tightened revision of the original [GuardDuty Triage Agent](https://github.com/purpleshellsecurity/GuardDutyTriageAgent), built from its reviewed [Dev implementation](https://github.com/purpleshellsecurity/GuardDutyTriageAgent-Dev/tree/f4138a572196b21bdde78376ff84cadeacd110bc). It carries forward the finding-to-assessment workflow with narrower coverage, code-controlled log collection, a revised JSON format, and clearer tests and documentation.
 
-Python chooses the queries and collects the logs. The model reads the actual redacted JSON without tools. An analyst decides what to do.
+It collects CloudTrail activity for two selected GuardDuty finding types and asks Amazon Bedrock to draft a first-pass assessment. The result goes to SQS for analyst review. Forwarding it to a SIEM requires a separate consumer.
+
+Python chooses the queries and collects the logs. The model reads the actual redacted JSON without tools. An analyst checks its interpretation and decides what to do. The application responds to GuardDuty findings; GuardDuty performs the detection.
 
 ## Overview
 
@@ -10,7 +12,7 @@ The application supports two CloudTrail-based investigations:
 
 | Finding | Investigation |
 |---|---|
-| `Stealth:IAMUser/CloudTrailLoggingDisabled` | The logging change and surrounding API activity |
+| `Stealth:IAMUser/CloudTrailLoggingDisabled` | The reported logging change and surrounding API activity |
 | `PenTest:IAMUser/KaliLinux` | A Kali-marked API request and surrounding activity |
 
 Each investigation covers one identity, account, and region. Other finding types are outside the current scope. A Kali user-agent marker is spoofable; it does not prove the host runs Kali or that the activity is malicious.
@@ -180,7 +182,7 @@ Match the finding ID and request ID across the Lambda logs, response, and messag
 
 A manual invocation verifies processing and publication. To verify the automatic route, use a fresh supported finding and require `event_kind: eventbridge_guardduty` in its matching SQS record. See the [demonstration scenarios](docs/validation.md#demonstration-scenarios) for logging-disabled and Kali-marker tests.
 
-The source implementation's automatic Kali and logging-disabled paths, metric extraction, and controlled EventBridge failure capture were verified in Dev. The [validation record](docs/validation.md#latest-dev-deployment-verification) separates those results from remaining checks. This repository has not been deployed as a separate AWS environment.
+The source implementation processed authentic Kali and logging-disabled test findings through the automatic path in Dev. Metric extraction and controlled EventBridge failure capture were also exercised there. These checks establish the recorded cases, not every finding variation or the accuracy of future assessments. The [validation record](docs/validation.md#latest-dev-deployment-verification) separates those results from remaining checks. This repository has not been deployed as a separate AWS environment.
 
 ## Investigation JSON
 
