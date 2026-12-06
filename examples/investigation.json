@@ -1,0 +1,145 @@
+{
+  "schema_version": "3.0",
+  "record_type": "investigation",
+  "investigation_id": "case-379244a689ba3ecc667d1e9aa60ece6b7eaa0cbe54bb074944d5a27c947639f3",
+  "status": "assessed",
+  "finding": {
+    "id": "00000000000000000000000000000000",
+    "type": "Stealth:IAMUser/CloudTrailLoggingDisabled",
+    "original_severity": 2,
+    "account_id": "123456789012",
+    "region": "us-east-1"
+  },
+  "collection": {
+    "source": "cloudtrail_event_history",
+    "status": "complete",
+    "search_attribute": "AccessKeyId",
+    "search_value": "AKIAIOSFODNN7EXAMPLE",
+    "principal_id": "AIDAEXAMPLEPRINCIPAL1",
+    "principal_verified": true,
+    "query_start": "2026-06-22T14:05:07+00:00",
+    "query_end": "2026-06-22T20:20:07+00:00",
+    "events_processed": 1,
+    "events_retained_for_model": 1,
+    "events_omitted_from_model": 0,
+    "limits_reached": [],
+    "errors": [],
+    "coverage_notes": [
+      "One identity, account, and region; CloudTrail management events only.",
+      "Complete means no reported gap in this specific query.",
+      "Processed counts cover unique principal-matched events examined, not the full history."
+    ]
+  },
+  "observations": {
+    "producer": "python",
+    "scope": "events_retained_for_model",
+    "activity_start": "2026-06-22T20:05:07Z",
+    "activity_end": "2026-06-22T20:05:07Z",
+    "event_counts": {
+      "total": 1,
+      "read": 0,
+      "write": 1,
+      "unknown_activity": 0,
+      "error_reported": 0,
+      "no_error_reported": 1,
+      "missing_source_address": 1,
+      "missing_user_agent": 1,
+      "missing_service": 0,
+      "missing_api_identity": 0
+    },
+    "services": [
+      "cloudtrail.amazonaws.com"
+    ],
+    "source_addresses": [],
+    "user_agents": [],
+    "read_calls": [],
+    "write_calls": [
+      "cloudtrail.amazonaws.com:StopLogging"
+    ],
+    "unknown_activity_calls": [],
+    "omitted_unique_values": {
+      "services": 0,
+      "source_addresses": 0,
+      "user_agents": 0,
+      "read_calls": 0,
+      "write_calls": 0,
+      "unknown_activity_calls": 0
+    }
+  },
+  "assessment": {
+    "producer": "model",
+    "status": "generated",
+    "analyst_review_required": true,
+    "summary": "Logging change observed; authorization is unknown.",
+    "timeline_summary": "At 2026-06-22T20:05:07Z, a logging change was recorded.",
+    "evidence_ids": [
+      "event-1"
+    ],
+    "missing_context": [
+      "Authorization not verified"
+    ],
+    "recommended_next_steps": [
+      "Ask the owner to review this event"
+    ],
+    "embedded_instruction_detected": false
+  },
+  "evidence": {
+    "event_ids": [
+      "event-1"
+    ],
+    "raw_events_included": false,
+    "storage": "not_archived"
+  },
+  "audit": [
+    {
+      "step": 1,
+      "operation": "cloudtrail.collection",
+      "ok": true,
+      "status": "complete",
+      "returned": 1,
+      "details": {
+        "status": "complete",
+        "account": "123456789012",
+        "region": "us-east-1",
+        "pages": 1,
+        "matched": 1,
+        "returned": 1,
+        "omitted": 0,
+        "redactions": 0,
+        "errors": [],
+        "limits": [],
+        "query": {
+          "LookupAttributes": [
+            {
+              "AttributeKey": "AccessKeyId",
+              "AttributeValue": "AKIAIOSFODNN7EXAMPLE"
+            }
+          ],
+          "StartTime": "2026-06-22T14:05:07+00:00",
+          "EndTime": "2026-06-22T20:20:07+00:00"
+        },
+        "principal_verification": {
+          "mode": "exact",
+          "expected_principal_id": "AIDAEXAMPLEPRINCIPAL1",
+          "matched": 1,
+          "missing": 0,
+          "mismatched": 0
+        }
+      }
+    },
+    {
+      "step": 2,
+      "operation": "bedrock.converse",
+      "ok": true,
+      "prompt_version": "cloudtrail-siem-v6"
+    }
+  ],
+  "agent": {
+    "model_id": "us.anthropic.claude-sonnet-4-6",
+    "framework": "bedrock-converse",
+    "prompt_version": "cloudtrail-siem-v6"
+  },
+  "produced_at": "2026-06-22T20:30:00Z",
+  "request_id": "fictional-example-request",
+  "event_kind": "guardduty_finding"
+}

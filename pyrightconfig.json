@@ -1,0 +1,14 @@
+{
+  "include": [
+    "finding.py",
+    "raw_cloudtrail.py",
+    "evidence_breakdown.py",
+    "raw_contract.py",
+    "triage.py",
+    "lambda_handler.py"
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "error",
+  "reportMissingTypeStubs": "none"
+}

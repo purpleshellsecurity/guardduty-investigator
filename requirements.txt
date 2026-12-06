@@ -1,0 +1,3 @@
+# Dependencies shipped with the tool-free CloudTrail runtime.
+boto3==1.43.61
+pydantic==2.12.5

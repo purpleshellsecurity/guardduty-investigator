@@ -1,0 +1,54 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "detail-type": "GuardDuty Finding",
+  "source": "aws.guardduty",
+  "account": "123456789012",
+  "time": "2026-06-22T20:20:00Z",
+  "region": "us-east-1",
+  "resources": [],
+  "detail": {
+    "schemaVersion": "2.0",
+    "accountId": "123456789012",
+    "region": "us-east-1",
+    "partition": "aws",
+    "id": "00000000000000000000000000000000",
+    "arn": "arn:aws:guardduty:us-east-1:123456789012:detector/00000000000000000000000000000000/finding/00000000000000000000000000000000",
+    "type": "Stealth:IAMUser/CloudTrailLoggingDisabled",
+    "resource": {
+      "resourceType": "AccessKey",
+      "accessKeyDetails": {
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+        "principalId": "AIDAEXAMPLEPRINCIPAL1",
+        "userType": "IAMUser",
+        "userName": "example-user"
+      }
+    },
+    "service": {
+      "serviceName": "guardduty",
+      "detectorId": "00000000000000000000000000000000",
+      "action": {
+        "actionType": "AWS_API_CALL",
+        "awsApiCallAction": {
+          "api": "StopLogging",
+          "serviceName": "cloudtrail.amazonaws.com",
+          "callerType": "Remote IP",
+          "remoteIpDetails": {
+            "ipAddressV4": "198.51.100.26",
+            "country": { "countryName": "United States" },
+            "organization": { "org": "Example ISP" }
+          }
+        }
+      },
+      "resourceRole": "TARGET",
+      "count": 1,
+      "eventFirstSeen": "2026-06-22T20:05:07Z",
+      "eventLastSeen": "2026-06-22T20:05:07Z"
+    },
+    "severity": 2,
+    "createdAt": "2026-06-22T20:20:00Z",
+    "updatedAt": "2026-06-22T20:20:00Z",
+    "title": "An AWS CloudTrail trail stratus-red-team-ct-stop-trail-qrvobyuygm was disabled.",
+    "description": "An IAM principal disabled logging on a CloudTrail trail. Disabling logging is a defense-evasion technique that blinds detection."
+  }
+}

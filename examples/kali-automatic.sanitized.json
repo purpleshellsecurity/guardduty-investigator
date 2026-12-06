@@ -1,0 +1,208 @@
+{
+  "schema_version": "3.0",
+  "record_type": "investigation",
+  "investigation_id": "case-example-kali-automatic",
+  "status": "assessed",
+  "finding": {
+    "id": "example-kali-finding",
+    "type": "PenTest:IAMUser/KaliLinux",
+    "original_severity": 5,
+    "account_id": "123456789012",
+    "region": "us-east-1"
+  },
+  "collection": {
+    "source": "cloudtrail_event_history",
+    "status": "complete",
+    "search_attribute": "AccessKeyId",
+    "search_value": "AKIAIOSFODNN7EXAMPLE",
+    "principal_id": "AIDAEXAMPLEPRINCIPAL1",
+    "principal_verified": true,
+    "query_start": "2026-12-05T21:27:35+00:00",
+    "query_end": "2026-12-06T03:34:47.016586+00:00",
+    "events_processed": 24,
+    "events_retained_for_model": 24,
+    "events_omitted_from_model": 0,
+    "limits_reached": [],
+    "errors": [],
+    "coverage_notes": [
+      "One identity, account, and region; CloudTrail management events only.",
+      "Complete means no reported gap in this specific query.",
+      "Processed counts cover unique principal-matched events examined, not the full history."
+    ]
+  },
+  "observations": {
+    "producer": "python",
+    "scope": "events_retained_for_model",
+    "activity_start": "2026-12-06T03:27:30Z",
+    "activity_end": "2026-12-06T03:27:35Z",
+    "event_counts": {
+      "total": 24,
+      "read": 24,
+      "write": 0,
+      "unknown_activity": 0,
+      "error_reported": 0,
+      "no_error_reported": 24,
+      "missing_source_address": 0,
+      "missing_user_agent": 0,
+      "missing_service": 0,
+      "missing_api_identity": 0
+    },
+    "services": [
+      "ec2.amazonaws.com",
+      "iam.amazonaws.com",
+      "lambda.amazonaws.com",
+      "rds.amazonaws.com"
+    ],
+    "source_addresses": [
+      "192.0.2.10"
+    ],
+    "user_agents": [
+      "Boto3/1.43.61 md/Botocore#1.43.127 md/awscrt#0.38.0 ua/2.1 os/macos#25.2.0 md/arch#arm64 lang/python#3.12.13 md/pyimpl#CPython m/E,Z,e,b cfg/retry-mode#standard Botocore/1.43.127 GuardDutyTriageAgent-authorized-trail-test",
+      "aws-cli/2.23.6 md/awscrt#1.0.0.dev0 ua/2.0 os/linux#6.12.13-cloud-amd64 md/arch#x86_64 lang/python#3.13.2 md/pyimpl#CPython cfg/retry-mode#standard md/installer#source md/distrib#kali.2025 md/prompt#off md/command#iam.get-user Botocore/1.43.127 GuardDutyTriageAgent-authorized-trail-test"
+    ],
+    "read_calls": [
+      "ec2.amazonaws.com:DescribeInstances",
+      "ec2.amazonaws.com:DescribeRouteTables",
+      "ec2.amazonaws.com:DescribeSecurityGroups",
+      "ec2.amazonaws.com:DescribeSubnets",
+      "ec2.amazonaws.com:DescribeVpcs",
+      "iam.amazonaws.com:GetUser",
+      "iam.amazonaws.com:ListGroups",
+      "iam.amazonaws.com:ListPolicies",
+      "iam.amazonaws.com:ListRoles",
+      "iam.amazonaws.com:ListUsers",
+      "lambda.amazonaws.com:ListFunctions20150331",
+      "rds.amazonaws.com:DescribeDBInstances"
+    ],
+    "write_calls": [],
+    "unknown_activity_calls": [],
+    "omitted_unique_values": {
+      "services": 0,
+      "source_addresses": 0,
+      "user_agents": 0,
+      "read_calls": 0,
+      "write_calls": 0,
+      "unknown_activity_calls": 0
+    }
+  },
+  "assessment": {
+    "producer": "model",
+    "status": "generated",
+    "analyst_review_required": true,
+    "summary": "GuardDuty finding PenTest:IAMUser/KaliLinux (example-kali-finding) was triggered by IAM user example-validation-user (access key AKIAIOSFODNN7EXAMPLE) performing a GetUser call whose user-agent string contained 'kali.2025'. CloudTrail records show 24 read-only API calls across IAM, EC2, RDS, and Lambda from source IP 192.0.2.10 (Example network ASN 64500) between 03:27:30Z and 03:27:35Z on 2026-12-06. All 24 events are read-only with no errors reported. The activity pattern—enumerating users, roles, groups, policies, instances, VPCs, subnets, route tables, security groups, RDS instances, and Lambda functions—is consistent with broad environment discovery. Twenty-three events used a Boto3/macOS user-agent; one final GetUser used an aws-cli user-agent referencing 'kali.2025'. User-agent strings can be spoofed and do not confirm the actual OS or tool. The user is named 'gdagent-discovery', suggesting it may be a test or authorized validation account, but this requires confirmation.",
+    "timeline_summary": "At 03:27:30Z on 2026-12-06, example-validation-user issued GetUser from 192.0.2.10 using a Boto3/macOS user-agent. Over the next four seconds, 22 additional read-only enumeration calls spanned IAM, EC2, RDS, and Lambda services. At 03:27:35Z, a second GetUser was issued using an aws-cli user-agent referencing 'kali.2025', which triggered the GuardDuty finding. All activity originated from the same IP with no errors reported.",
+    "evidence_ids": [
+      "guardduty:example-kali-finding",
+      "event-001",
+      "event-002",
+      "event-003",
+      "event-004",
+      "event-005",
+      "event-006",
+      "event-011",
+      "event-014",
+      "event-009",
+      "event-024",
+      "event-010"
+    ],
+    "missing_context": [
+      "Whether example-validation-user is an authorized test/validation account: the naming convention and user-agent suffix 'GuardDutyTriageAgent-authorized-trail-test' suggest it may be, but this must be confirmed with account owners.",
+      "The 'kali.2025' user-agent string can be spoofed; actual host OS and tooling cannot be determined from the user-agent alone.",
+      "Source IP 192.0.2.10 is attributed to Example network (mobile carrier); whether this IP is expected for this principal's normal usage is unknown without a baseline.",
+      "No CloudTrail events outside the 03:27:30–03:27:35Z window were returned for this key; activity before or after this narrow span within the query window was not observed but absence of events does not confirm absence of activity.",
+      "The two distinct user-agent strings (Boto3/macOS arm64 and aws-cli/linux x86_64 kali) within the same five-second window from the same IP warrant explanation—whether this reflects a single orchestration framework or separate callers is unclear.",
+      "No write activity was observed in this query window, but the breadth of enumeration (IAM, EC2, RDS, Lambda, VPC) could inform subsequent actions not yet captured."
+    ],
+    "recommended_next_steps": [
+      "Confirm with account owners whether example-validation-user and access key AKIAIOSFODNN7EXAMPLE are authorized test credentials associated with the GuardDutyTriageAgent validation framework.",
+      "Investigate the ownership and expected geolocation of source IP 192.0.2.10 (Example network); determine whether this IP is consistent with the expected operator's network.",
+      "Review IAM permissions attached to example-validation-user to assess the scope of access the key could exercise beyond the observed read-only calls.",
+      "Search CloudTrail for any write or mutating API calls by this principal or access key across all regions, not limited to us-east-1, to determine whether discovery was followed by any changes.",
+      "If the account is not an authorized test account, rotate or disable access key AKIAIOSFODNN7EXAMPLE immediately and investigate how the key was obtained.",
+      "Review whether the 'kali.2025' user-agent marker in the aws-cli call was injected by an authorized test harness or represents an unexpected tool; correlate with any CI/CD or red-team activity logs."
+    ],
+    "embedded_instruction_detected": false
+  },
+  "evidence": {
+    "event_ids": [
+      "event-001",
+      "event-002",
+      "event-003",
+      "event-004",
+      "event-005",
+      "event-006",
+      "event-007",
+      "event-008",
+      "event-009",
+      "event-010",
+      "event-011",
+      "event-012",
+      "event-013",
+      "event-014",
+      "event-015",
+      "event-016",
+      "event-017",
+      "event-018",
+      "event-019",
+      "event-020",
+      "event-021",
+      "event-022",
+      "event-023",
+      "event-024"
+    ],
+    "raw_events_included": false,
+    "storage": "not_archived"
+  },
+  "audit": [
+    {
+      "step": 1,
+      "operation": "cloudtrail.collection",
+      "ok": true,
+      "status": "complete",
+      "returned": 24,
+      "details": {
+        "status": "complete",
+        "account": "123456789012",
+        "region": "us-east-1",
+        "pages": 1,
+        "matched": 24,
+        "returned": 24,
+        "omitted": 0,
+        "redactions": 0,
+        "errors": [],
+        "limits": [],
+        "query": {
+          "LookupAttributes": [
+            {
+              "AttributeKey": "AccessKeyId",
+              "AttributeValue": "AKIAIOSFODNN7EXAMPLE"
+            }
+          ],
+          "StartTime": "2026-12-05T21:27:35+00:00",
+          "EndTime": "2026-12-06T03:34:47.016586+00:00"
+        },
+        "principal_verification": {
+          "mode": "exact",
+          "expected_principal_id": "AIDAEXAMPLEPRINCIPAL1",
+          "matched": 24,
+          "missing": 0,
+          "mismatched": 0
+        }
+      }
+    },
+    {
+      "step": 2,
+      "operation": "bedrock.converse",
+      "ok": true,
+      "prompt_version": "cloudtrail-siem-v6"
+    }
+  ],
+  "agent": {
+    "model_id": "us.anthropic.claude-sonnet-4-6",
+    "framework": "bedrock-converse",
+    "prompt_version": "cloudtrail-siem-v6"
+  },
+  "produced_at": "2026-12-06T03:35:03.362367Z",
+  "request_id": "example-lambda-request",
+  "event_kind": "eventbridge_guardduty"
+}

@@ -1,0 +1,468 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Code-owned CloudTrail collection for two testable GuardDuty IAM finding types,
+  followed by tool-free Bedrock reasoning and FIFO verdict delivery.
+  Separate delivery/processing failure queues and operational alarms expose gaps.
+  Historical resource names are retained for stack compatibility.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  BedrockModelId:
+    Type: String
+    Default: us.anthropic.claude-sonnet-4-6
+    AllowedValues:
+      - us.anthropic.claude-sonnet-4-6
+    Description: Bedrock model id (BEDROCK_MODEL_ID). Enable model access first.
+  AlarmTopicArn:
+    Type: String
+    Default: ""
+    AllowedPattern: '^$|^arn:[a-z0-9-]+:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]+$'
+    Description: Optional existing same-region standard SNS topic for alarm and recovery notifications.
+
+Conditions:
+  HasAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    # Bounded CloudTrail reads followed by one non-streaming model request.
+    Timeout: 300
+    MemorySize: 1024
+
+Resources:
+  VerdictQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: gdagent-strands-verdicts.fifo
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      MessageRetentionPeriod: 1209600   # 14 days
+      SqsManagedSseEnabled: true
+
+  TriageDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: gdagent-strands-dlq
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  EventBridgeDlq:
+    Type: AWS::SQS::Queue
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Preserve findings that EventBridge cannot deliver to Lambda.
+        must:
+          - Keep separate from the Lambda processing DLQ and verdict queue.
+          - Use a standard encrypted queue; no automatic replay.
+    Properties:
+      # Omit FifoQueue: SQS standard queues reject an explicit false attribute.
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  EventBridgeDlqPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Permit only this account's finding rule to capture failed delivery.
+        must:
+          - Keep exact rule ARN and source-account conditions.
+          - Deny unencrypted transport.
+    Properties:
+      Queues:
+        - !Ref EventBridgeDlq
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CaptureFailedRuleDelivery
+            Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt EventBridgeDlq.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt InvestigatorFunctionGuardDutyFinding.Arn
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: sqs:*
+            Resource: !GetAtt EventBridgeDlq.Arn
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  InvestigatorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/gdagent-strands
+      RetentionInDays: 14
+
+  InvestigatorFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: InvestigatorLogGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Publish version 3 SIEM investigations for two IAM findings with repeatable tests.
+        must:
+          - Python and EventBridge must accept the same two exact finding types.
+          - Collection stays in one account and region; the model has no tools.
+          - Collection and flat observations are code-owned; the model returns narrative only.
+          - Keep text log format so raw stdout EMF records remain root JSON.
+    Properties:
+      FunctionName: gdagent-strands
+      CodeUri: ../build/          # populated by deploy/build.sh
+      Handler: lambda_handler.handler
+      ReservedConcurrentExecutions: 2
+      LoggingConfig:
+        LogFormat: Text
+      EventInvokeConfig:
+        MaximumRetryAttempts: 2
+        MaximumEventAgeInSeconds: 3600
+      DeadLetterQueue:
+        Type: SQS
+        TargetArn: !GetAtt TriageDlq.Arn
+      Environment:
+        Variables:
+          DEPLOYMENT_ACCOUNT_ID: !Ref AWS::AccountId
+          DEPLOYMENT_REGION: !Ref AWS::Region
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          SQS_QUEUE_URL: !Ref VerdictQueue
+          # Collection and inference budgets are fixed in code; LOG_LEVEL is honored.
+      Policies:
+        # CloudTrail collection, approved Bedrock inference, and verdict delivery.
+        - Statement:
+            - Effect: Allow
+              Action: cloudtrail:LookupEvents
+              Resource: "*"
+        - Statement:
+            # Tool-free Converse requires only non-streaming invocation.
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: !Sub "arn:${AWS::Partition}:bedrock:us-east-1:${AWS::AccountId}:inference-profile/us.anthropic.claude-sonnet-4-6"
+        - Statement:
+            # A geographic inference-profile authorization also evaluates
+            # each candidate regional foundation model. These exact three
+            # destinations were returned by GetInferenceProfile in us-east-1.
+            # Direct model invocation is not granted: the condition is only
+            # populated for requests routed through this profile.
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6"
+                - !Sub "arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/anthropic.claude-sonnet-4-6"
+                - !Sub "arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/anthropic.claude-sonnet-4-6"
+              Condition:
+                StringEquals:
+                  "bedrock:InferenceProfileArn": !Sub "arn:${AWS::Partition}:bedrock:us-east-1:${AWS::AccountId}:inference-profile/us.anthropic.claude-sonnet-4-6"
+        - Statement:
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt VerdictQueue.Arn
+      Events:
+        GuardDutyFinding:
+          Type: EventBridgeRule
+          Properties:
+            DeadLetterConfig:
+              Arn: !GetAtt EventBridgeDlq.Arn
+            RetryPolicy:
+              MaximumRetryAttempts: 185
+              MaximumEventAgeInSeconds: 3600
+            Pattern:
+              account:
+                - !Ref AWS::AccountId
+              region:
+                - !Ref AWS::Region
+              source:
+                - aws.guardduty
+              detail-type:
+                - GuardDuty Finding
+              detail:
+                type:
+                  - Stealth:IAMUser/CloudTrailLoggingDisabled
+                  - PenTest:IAMUser/KaliLinux
+
+  UnassessedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: An analysis attempt produced an unassessed result; inspect collection and model failure metrics.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: An analysis attempt produced an unassessed result; inspect collection and model failure metrics.
+      Namespace: GuardDutyTriageAgent
+      MetricName: Unassessed
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InvestigatorFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  LambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Function processing or publication failed; inspect Lambda logs and processing DLQ.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: Function processing or publication failed; inspect Lambda logs and processing DLQ.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InvestigatorFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  LambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Function requests were throttled; check account quota, concurrency and event age.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: Function requests were throttled; check account quota, concurrency and event age.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InvestigatorFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  LambdaDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Execution reached 240 seconds of the 300-second timeout; inspect downstream latency.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: Execution reached 240 seconds of the 300-second timeout; inspect downstream latency.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InvestigatorFunction
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 240000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  LambdaDeadLetterErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Lambda failed to preserve an event in its processing DLQ; investigate immediately.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: Lambda failed to preserve an event in its processing DLQ; investigate immediately.
+      Namespace: AWS/Lambda
+      MetricName: DeadLetterErrors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InvestigatorFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  LambdaEventsDroppedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: An asynchronous event was dropped; inspect processing DLQ and event-age/concurrency settings.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: An asynchronous event was dropped; inspect processing DLQ and event-age/concurrency settings.
+      Namespace: AWS/Lambda
+      MetricName: AsyncEventsDropped
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref InvestigatorFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  EventBridgeFailedInvocationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: EventBridge permanently failed target delivery; inspect the delivery DLQ.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: EventBridge permanently failed target delivery; inspect the delivery DLQ.
+      Namespace: AWS/Events
+      MetricName: FailedInvocations
+      Dimensions:
+        - Name: RuleName
+          Value: !Ref InvestigatorFunctionGuardDutyFinding
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  EventBridgeDlqErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: EventBridge could not preserve failed delivery in its DLQ; check policy and queue.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: EventBridge could not preserve failed delivery in its DLQ; check policy and queue.
+      Namespace: AWS/Events
+      MetricName: InvocationsFailedToBeSentToDlq
+      Dimensions:
+        - Name: RuleName
+          Value: !Ref InvestigatorFunctionGuardDutyFinding
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  ProcessingDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: A failed Lambda processing event awaits investigation; capture before replay/deletion.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: A failed Lambda processing event awaits investigation; capture before replay/deletion.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt TriageDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  DeliveryDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: An undelivered finding awaits investigation; repair the target before replay.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: An undelivered finding awaits investigation; repair the target before replay.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt EventBridgeDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+  VerdictBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: The oldest available assessment is at least five minutes old; check the downstream consumer.
+        must:
+          - Keep dimensions aligned with the producer and treat idle traffic as non-breaching.
+    Properties:
+      AlarmDescription: The oldest available assessment is at least five minutes old; check the downstream consumer.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt VerdictQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 300
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+      OKActions: !If [HasAlarmTopic, [!Ref AlarmTopicArn], []]
+
+Outputs:
+  FunctionName:
+    Description: Invoke with a GuardDuty finding to get a verdict + audit.
+    Value: !Ref InvestigatorFunction
+  VerdictQueueUrl:
+    Description: SIEM polls this for verdict envelopes.
+    Value: !Ref VerdictQueue
+  TriageDlqUrl:
+    Description: Findings whose triage invocation failed; alarm on depth > 0.
+    Value: !Ref TriageDlq
+  EventBridgeDlqUrl:
+    Description: Findings EventBridge could not deliver to Lambda; inspect separately from processing failures.
+    Value: !Ref EventBridgeDlq

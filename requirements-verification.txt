@@ -1,0 +1,4 @@
+# Pin validation toolchain; bump through reviewed PRs with test evidence.
+ruff==0.13.3
+pyright==1.1.406
+cfn-lint==1.40.4
