@@ -21,6 +21,8 @@ jobs:
           python -m pip install -r requirements-verification.txt
       - name: Python syntax / undefined names / import correctness
         run: python -m ruff check . --select E4,E7,E9,F821,F822,F823
+      - name: Check Python formatting
+        run: python -m ruff format --check .
       - name: Type-check verification boundary modules
         run: python -m pyright -p pyrightconfig.json
       - name: Validate SAM / CloudFormation resource schema

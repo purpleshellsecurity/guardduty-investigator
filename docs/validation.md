@@ -1,6 +1,6 @@
-# Validation and public release checklist
+# Validation record
 
-This record separates deployed integration checks from investigation accuracy. It contains no live findings, credentials, or raw model responses.
+This record separates deployed integration checks from investigation accuracy. Tests below ran in the source Dev environment, not a separate deployment of this repository. It contains no live findings, credentials, or raw model responses. Earlier sections preserve the results for their exact revisions; see the latest deployment section for subsequent verification.
 
 ## Dev integration checks
 
@@ -80,9 +80,9 @@ The next Dev changes define eleven alarms, optional SNS actions, raw EMF outcome
 
 The nine-case synthetic quality corpus is replayed through the actual collector and response validation. A first live model run passed mechanical checks but output inspection found unsupported simultaneity and overstatement of a denied call. Prompt `cloudtrail-siem-v8` tightens those instructions and requests a smaller set of verbatim citations; test-fixture address/parameter mismatches were corrected. The final v8 run passed all nine mechanical case expectations (eight model calls and one no-inference case); remaining narrative issues and earlier failures are recorded in [quality results](assessment-quality-results.md). See [assessment quality](assessment-quality.md) for reviewer responsibilities.
 
-These controls are source changes. The new alarms, metric extraction, SNS notifications, and delivery failure capture have not been deployed or tested live by this source review. The earlier deployment and authentic finding tests remain historical evidence for their exact runtime revisions.
+At the time of that source review, the new controls had not been deployed. The subsequent deployment below verifies alarms, metric extraction, and delivery failure capture. SNS notification delivery remains untested.
 
-## Before public promotion
+## Remaining validation
 
 - Review actual model outputs for both supported scenarios, including benign context and insufficient evidence. The successful integration case above does not establish investigation accuracy.
 - Preserve redacted demonstration inputs and outputs with the tested commit and collection metadata.
@@ -91,4 +91,36 @@ These controls are source changes. The new alarms, metric extraction, SNS notifi
 - Validate the intended downstream consumer. Delivery to SQS does not establish SIEM ingestion.
 - Record latency and actual cost; decide how operational alarms and failed-event handling will be owned.
 
-The public release remains unchanged. See the [release review](release-review.md) for the proposed scope, migration impact, and remaining checks.
+The earlier Public repository remains unchanged. See the [source review](release-review.md) for provenance, deployment constraints, and remaining checks.
+
+
+## Latest Dev deployment verification
+
+On December 6, 2026 (America/New_York), Dev commit `f4138a572196b21bdde78376ff84cadeacd110bc` was deployed successfully. The deployed package hash matched the reviewed artifact. This is the runtime imported into GuardDuty Investigator; the repository import itself did not deploy resources.
+
+| Check | Result |
+|---|---|
+| Alarm configuration | All eleven deployed alarms matched the reviewed template |
+| Outcome metrics | A controlled invalid-timestamp finding produced an unassessed result without collection or inference; CloudWatch extracted the emitted metric |
+| Unassessed alarm | Entered ALARM and recovered naturally to OK |
+| EventBridge failure capture | An isolated temporary rule targeting a nonexistent Lambda delivered the original test event to the deployed delivery DLQ with `NO_PERMISSIONS` |
+| Delivery DLQ alarm | Entered ALARM and recovered naturally to OK |
+| Authentic Kali route | A fresh finding travelled automatically through GuardDuty, EventBridge, Lambda, and FIFO SQS; no manual Lambda invocation or sample finding |
+| Investigation | Complete collection, 24 exact-principal events including the marked request, prompt v8, schema 3.0, assessed status, and four valid citations |
+| Payload | 9,012 UTF-8 bytes; finding and request IDs correlated with CloudWatch logs |
+| Cleanup | Disposable key revoked, policy and user deleted, temporary rule and matched test messages removed, delivery policy restored, existing audit trails unchanged |
+
+The active GuardDuty rule stayed enabled. Three pre-existing assessment messages were preserved; the backlog alarm correctly remained in ALARM. The two exercised alarms recovered, and the other eight alarms were OK. This does not mean all eleven alarm conditions were injected. No SNS topic was configured, so notification delivery was not tested.
+
+The first deployment attempt exposed an SQS creation failure from explicitly setting `FifoQueue: false` on the standard delivery DLQ. The source fix omits that property, and the corrected deployment completed. The controlled Dev stack continued to omit reserved concurrency because of the documented account quota.
+
+Actual test payloads and account identifiers remain private. The sanitized example above belongs to the earlier run identified there; it is not the 9,012-byte message from this deployment.
+
+## Demonstration scenarios
+
+Use only an account and resources you are authorized to test. These procedures generate real API activity; GuardDuty detection is asynchronous and timing is not guaranteed.
+
+- **Logging disabled:** Create a separate test trail with its own private log bucket, confirm logging and log delivery, then call `StopLogging` only on that test trail. Preserve the matching finding and CloudTrail event, restore logging, and clean up the separate test resources. Existing audit trails must remain untouched.
+- **Kali marker:** Use a disposable identity restricted to read-only calls. AWS's [test script](https://github.com/awslabs/amazon-guardduty-tester/blob/master/lib/common/testResources/scenarios/iam/KaliLinux.sh) makes an IAM `GetUser` request with a Kali-specific user-agent marker. Revoke credentials after the calls, then remove the identity and its policy after correlation. This simulates a spoofable marker, not a confirmed host operating system.
+
+Verify the finding's account, region, exact principal, key, and marked event. For automatic delivery, correlate its SQS finding ID and request ID with Lambda logs and require `event_kind: eventbridge_guardduty`. A synchronous invocation alone does not verify EventBridge.

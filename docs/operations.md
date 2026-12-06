@@ -76,6 +76,6 @@ aws events list-targets-by-rule --rule "$RULE_NAME"
 
 Verify all eleven alarms, their dimensions and SNS actions; the rule target's `DeadLetterConfig` and retry policy; and the delivery queue's exact-source policy. After a controlled invocation, check the custom outcome metrics in CloudWatch as well as matching logs/SQS output. Failed-delivery tests require a controlled test rule/target; do not remove the active investigation rule's permissions to demonstrate capture.
 
-Local tests and SAM translation validate wiring, metric JSON, and configuration. They do not prove live CloudWatch extraction, notifications, or EventBridge failure capture. Record those separately after deploying this version.
+Local tests and SAM translation validate wiring, metric JSON, and configuration. They do not prove live CloudWatch extraction, notifications, or EventBridge failure capture. The source Dev deployment verified metric extraction and controlled failure capture; see the [latest deployment record](validation.md#latest-dev-deployment-verification). Notifications remain untested. Verify each new deployment independently.
 
 See AWS documentation for [EventBridge metrics](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-monitoring.html), [delivery DLQs](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html), and [Embedded Metric Format](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html).

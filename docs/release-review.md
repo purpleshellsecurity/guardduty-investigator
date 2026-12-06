@@ -1,64 +1,49 @@
-> Historical review carried over from the source Dev repository. References to Public and candidate promotion below describe the earlier repositories, not this new repository. AWS validation remains evidence from the Dev environment.
+# Source review and release status
 
-# Public release review
+GuardDuty Investigator starts from [GuardDutyTriageAgent-Dev commit f4138a5](https://github.com/purpleshellsecurity/GuardDutyTriageAgent-Dev/tree/f4138a572196b21bdde78376ff84cadeacd110bc). The initial import preserved all 42 tracked files. Project naming and setup instructions changed; the runtime and AWS configuration did not. The existing Dev and Public repositories remain separate and unchanged.
 
-This is a candidate review for a focused CloudTrail investigation demonstration. Public remains at `a0da261cad00d7715f589450db272e4fad9848f6`. Nothing in this review publishes a release or changes the deployed Dev stack.
+This repository publishes source code. It has not been deployed as an independent AWS environment. The [validation record](validation.md#latest-dev-deployment-verification) describes deployment and tests of the same runtime in Dev.
 
-## Proposed release
+## Application boundaries
 
-Promote the reviewed Dev source as a breaking update. Support only `Stealth:IAMUser/CloudTrailLoggingDisabled` and `PenTest:IAMUser/KaliLinux`. Describe it as an analyst-assistance demonstration, with deterministic Python collection, tool-free model analysis, and schema 3.0 JSON delivery.
+- Two finding types: logging disabled and Kali-marked API activity.
+- Python owns collection, exact principal verification, redaction, observations, and publication.
+- Bedrock receives actual redacted JSON in one request with no tools.
+- Schema 3.0 separates finding details, collection coverage, observations, and model assessment.
+- Only six runtime modules and their dependencies enter the Lambda package. Tests, examples, evaluation tools, and local data are excluded.
 
-| Area | Current Public | Proposed candidate |
-|---|---|---|
-| Evidence retrieval | Strands tools and model-directed investigation | One code-selected, bounded CloudTrail identity query |
-| Model access | Investigation tools | Finding, redacted actual events, and Python breakdown; no tools |
-| Coverage | Broader collectors and investigation claims | Two explicit CloudTrail management-event scenarios |
-| Result | Older verdict envelope and model ratings | Collection, flat observations, one assessment, evidence references, audit |
-| Delivery | Older queue contract | FIFO queue with stable case identity and bounded JSON publication |
-| Validation | No tracked CI/test suite | Offline SDK/schema/runtime tests, type checks, lint, Linux package check, live evidence record |
+## Failure behavior
 
-The candidate removes obsolete `contract.py`, `ct_core.py`, `prompts.py`, `tools.py`, and the outdated architecture SVG. Only the six explicitly listed runtime modules enter the Lambda package. Tests, documentation, local environments, captured live data, and validation tools are excluded from that package.
+| Condition | Behavior |
+|---|---|
+| Empty or invalid evidence | Unassessed record; no model call |
+| Partial collection | Usable retained evidence may be assessed, but the root status remains unassessed |
+| Invalid model response or service error | Unassessed fallback; no model repair loop |
+| Missing queue, SQS failure, or oversized output | Raised error for retry and processing failure capture |
+| EventBridge cannot deliver to Lambda | Separate delivery failure queue |
+| Lambda accepts an event but processing fails | Asynchronous retries and processing failure queue |
+| Consumer fails after SQS accepts the assessment | Consumer responsibility; neither upstream failure queue handles this |
 
-## Failure handling
+An unassessed record can be a successful Lambda invocation. Separate outcome metrics make that visible. Retries can repeat collection and paid inference; stable investigation IDs and FIFO deduplication do not provide durable exactly-once processing.
 
-The updated offline suite passes 93 tests, including the synthetic corpus and operational wiring. Ruff and Pyright pass; CloudFormation and package checks are recorded separately. The offline suite covers these cases. Historical deployed failure testing is distinguished from current offline checks in the [validation record](validation.md).
+## Verification
 
-| Condition | Result | Verification |
-|---|---|---|
-| CloudTrail empty, denied, throttled, malformed, or scope-mismatched | Explicit collection state/errors; no model call without usable events | Runtime and collector tests |
-| Event/page/time/input-byte limits | Whole events omitted and counted; result stays unassessed when partial | Collection and observation budget tests |
-| Bedrock service error | Unavailable assessment, retained collection/evidence, unassessed record; no inference retry within the invocation | Model-service error regression |
-| Invalid JSON, unknown/duplicate citations, tool request, output truncation | Unassessed fallback; no repair loop | Model contract and output tests |
-| Missing SQS queue configuration | Publication log and raised error, rather than successful return without delivery | New missing-queue regression |
-| SQS send error or output over 192,000 UTF-8 bytes | Raised error; no silent truncation | Publisher/handler tests and historical deployed deny test |
-| Lambda asynchronous processing failure | Up to two function-error retries, maximum event age one hour, then configured Lambda DLQ | Source configuration checks and historical deployed retry/DLQ test |
-| EventBridge cannot deliver to Lambda | Separate standard encrypted delivery DLQ and explicit retry policy in the new template | Template and SAM transformation tests; live failure capture pending deployment |
+The 93-test offline suite covers collection limits and identity matching, SDK request shapes, schema/reference validation, publication, operational wiring, and synthetic assessment scenarios. GitHub CI also checks formatting, lint, types, the CloudFormation schema, and Linux package build/import.
 
-A collection/model failure represented by an `unassessed` SQS record is a completed invocation; it does not intentionally trigger Lambda retries. A publication or uncaught runtime failure does. Retries can repeat retrieval and paid inference. Consumers must tolerate duplicate or updated assessments.
+Dev deployment verified all eleven alarm configurations, actual outcome-metric extraction, controlled EventBridge failure capture, two alarm transitions and recovery, and automatic authentic Kali-to-SQS delivery. Notification delivery was not configured or tested. These are integration checks, not proof that every model interpretation is correct.
 
-The Lambda DLQ is not a DLQ for the verdict queue, and it cannot capture an event that EventBridge never delivered to Lambda. Operational use needs monitoring for EventBridge failed delivery, Lambda errors/throttles/DLQ-send failures, and queue backlog, with an owner and replay procedure. The updated template defines eleven alarms, separate EventBridge failure capture, and an optional existing SNS topic. A consumer is still external; live extraction/notification/failure capture remain deployment checks. See AWS documentation for [asynchronous errors](https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html) and [EventBridge target DLQs](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html).
+## Before deploying or upgrading
 
-## Setup and removal review
+1. Confirm the AWS account, region, model access, and concurrency quota. Use `us-east-1`; the source template reserves two Lambda executions. The controlled Dev deployment omitted that reservation because its account quota was insufficient.
+2. Check for existing fixed resource names. A different stack name does not isolate this installation from an earlier one.
+3. If upgrading the original application, review queue replacement and consumer changes in the [release notes](release-notes.md). Preserve required messages before applying changes.
+4. Verify the deployed rule, function, model permissions, metrics, failure queues, and matching SQS records. Configure and test SNS routing if notifications are needed.
+5. Validate the actual downstream SIEM consumer and decide who owns failed-event recovery.
 
-The README now provides account/model checks, build/deploy steps, effective rule/target checks, synchronous verification, fresh automatic finding correlation, SQS inspection, and cleanup. Shell syntax, CloudFormation resource schemas, package contents, and offline tests are checked separately; reading commands is not a clean-account installation test.
+## Remaining checks and limitations
 
-Remaining deployment constraints are explicit: `us-east-1`, fixed physical resource names, sufficient quota for reserved concurrency of two, existing GuardDuty and Bedrock access, and no installed SIEM connector. The running Dev stack omits concurrency reservation because its account quota is too low. The documented normal configuration has not been freshly deployed in a clean account with sufficient quota.
+A normal clean-account deployment, live SIEM ingestion, and the current model's assessment of an authentic logging-disabled finding remain unverified. Detection and CloudTrail correlation for that finding were verified separately.
 
-Deletion removes stack-managed queues and their messages; export anything needed first. Disposable identities, separately created trails/buckets, GuardDuty configuration, CloudTrail history, and packaging resources need separate review. No deletion was performed during this review.
+Narrative review remains necessary. A captured earlier Kali response speculated about separate callers from user-agent variation; later prompt and synthetic checks reduce known errors without proving general accuracy. See [assessment results](assessment-quality-results.md).
 
-## Migration and release procedure
-
-1. Review the candidate diff and [release notes](release-notes.md). Keep Dev and Public repositories separate; do not copy local directory contents wholesale.
-2. Change only the candidate README's clone target/directory to the Public repository when staging promotion. Keep Dev development attribution and validation links accurate.
-3. Run both workflows against the exact staged Public candidate, including Linux package import. Confirm removed legacy files are absent and no local/live data is tracked.
-4. Before upgrading a running old stack, inspect a CloudFormation change set for queue replacement, existing named-resource conflicts, effective role permissions, and consumer URL changes. Preserve required queue contents first.
-5. Update consumers to schema 3.0: root status/collection/observations/assessment, `finding.original_severity`, literal `service:API` pairs, and referenced native event IDs. There is no model severity/risk score or old verdict wrapper.
-6. After explicit promotion approval, merge/release the reviewed candidate. Separately verify any deployed upgrade; publishing code does not deploy infrastructure.
-
-## Evidence and remaining scope
-
-Authentic automatic Kali delivery is verified with a fresh identity and 24 events. The sanitized captured record is a transport and format example, not a universal accuracy result. The current-model assessment of the authentic logging-disabled scenario has not been reviewed end to end. Its detection and CloudTrail correlation were verified separately.
-
-Before claiming production readiness, validate clean-account installation, the downstream SIEM, both scenarios' current-model interpretations including benign/insufficient evidence, latency/cost under expected load, and operational failure ownership. Those claims are outside this focused demonstration. Direct application dependencies are pinned; transitive dependencies still resolve within their package constraints, so a byte-for-byte reproducible build is not guaranteed. A model note in the automatic Kali example still speculates about separate callers from user-agent variation; analyst review remains necessary.
-
-The missing-queue guard was subsequently deployed and authentic automatic Kali delivery verified at `0bfd42a540bcaab92b71d0513f162fae2b2ff56b`. The newer operations controls and synthetic quality harness are source changes requiring a subsequent deployment. See [operations](operations.md) and [assessment evaluation](assessment-quality.md).
+Direct dependencies are pinned, but transitive dependencies still resolve within package constraints. There is no raw-evidence archive, durable completed-assessment checkpoint, or automatic remediation. This is a focused demonstration rather than a production readiness claim.

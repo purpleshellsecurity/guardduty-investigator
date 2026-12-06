@@ -12,7 +12,7 @@ GuardDuty → EventBridge → Lambda
                             └─ Python validates the response → FIFO SQS queue → your consumer
 ```
 
-Collection is deterministic in its query selection, not in the contents of a changing AWS log history. The same finding and configuration select the same identity and time window; newly arrived events can change the results.
+Collection is deterministic in its query selection, not in the contents of a changing AWS log history. The identity and time-window rules are fixed in code. The end is capped at invocation time, so an early rerun can extend it toward the fifteen-minute boundary; newly arrived events can also change the results.
 
 ### What the model receives
 
@@ -65,7 +65,7 @@ These are bounded query results, not a complete history of the identity. IAM glo
 
 The synchronous Lambda response and SQS message are the same JSON record. Root fields are `schema_version: "3.0"`, `record_type: "investigation"`, `investigation_id`, `status`, `finding`, `collection`, `observations`, `assessment`, `evidence`, `audit`, `agent`, `produced_at`, `request_id`, and `event_kind`.
 
-- Replace old `verdict.status` / `verdict.collection` reads with root `status` / `collection`.
+- Replace the original `verdict` wrapper with the schema 3.0 record. Processing status and collection metadata are root `status` and `collection` fields.
 - Original GuardDuty severity is `finding.original_severity`. Model severity and risk scores are removed, along with their SQS attributes.
 - Observations are calculated by Python from retained redacted events only. `services`, `source_addresses`, `user_agents`, `read_calls`, `write_calls`, and `unknown_activity_calls` are flat sorted unique string arrays; call entries use the literal recorded `eventSource:eventName` pair. Counts include repeated events, reported errors, and missing fields. Observed activity bounds are separate from collection query bounds.
 - Each list has a forty-value cap; UTF-8 limits are 256 bytes for services/addresses, 1,024 for user agents, and 513 for call pairs. Whole values are omitted under these limits and counted by category in `omitted_unique_values`. This limits a summary, not the raw model input; the model still receives the retained full redacted JSON. Omitted list values are also disclosed in assessment missing context.
@@ -73,9 +73,27 @@ The synchronous Lambda response and SQS message are the same JSON record. Root f
 - The model returns one summary, one chronological `timeline_summary` string, one shared `evidence_ids` array, missing context, next steps, and an embedded-instruction flag. It cannot return Python observations, query fields, claim objects, timeline arrays, or ratings. Unknown fields, invalid/duplicate references, tool requests, truncated output and extra prose are rejected. Reference checks do not establish semantic correctness.
 - Root `status` is `assessed` only for complete usable collection and valid model output. Partial results stay `unassessed`, even if `assessment.status` is `generated`. Empty/invalid/unsupported collection does not call the model; fallback text is labeled `producer: python`. Inference failure is an unavailable assessment.
 - `evidence.event_ids` contains the retained native IDs; finding references use `guardduty:<id>`. `raw_events_included: false` and `storage: not_archived` describe current behavior. Separate raw evidence delivery/archive and a SIEM consumer are not implemented.
-- SQS attributes are `schema_version`, `status`, `finding_id`, and numeric `guardduty_severity` when available. Existing queue names remain unchanged. Publication errors and messages over 192,000 UTF-8 bytes fail visibly for retry/DLQ handling.
+- SQS attributes are `schema_version`, `status`, `finding_id`, and numeric `guardduty_severity` when available. The assessment queue is `gdagent-strands-verdicts.fifo`; upgrading the original standard queue can replace it and change its URL. Preserve required messages and update consumers before switching. Publication errors and messages over 192,000 UTF-8 bytes fail visibly for retry/DLQ handling.
 - FIFO dedup hashes the record without request ID, produced time, or audit. It does not prevent repeated inference, changed outputs, or duplicates beyond the service's five-minute window.
 
 The full retained event-ID list appears once in `evidence.event_ids`. The assessment contains only its cited references; `audit` collection details omit the copied event-ID list. Internal model-input reference checks are unchanged.
 
 The [fictional complete record](../examples/investigation.json) demonstrates the exact shape without live account data. Splunk ingestion still requires a consumer and JSON extraction configuration. This implementation validates JSON structure and an SQS round trip; it does not claim live Splunk ingestion.
+
+
+## SIEM ingestion
+
+An SQS consumer must forward the investigation object and handle retries or repeated assessments. `investigation_id` is stable for an account, region, and finding; retain `produced_at` and `request_id` to distinguish runs. For Splunk HEC, place the object in the request's `event` property and configure an appropriate JSON sourcetype and extraction limits. No live Splunk ingestion has been verified.
+
+Illustrative search after ingestion:
+
+```spl
+index=<your_index> sourcetype="guardduty:triage"
+| spath path=finding.type output=finding_type
+| spath path=collection.status output=collection_status
+| spath path=observations.read_calls{} output=read_calls
+| spath path=assessment.timeline_summary output=timeline_summary
+| table investigation_id finding_type collection_status read_calls timeline_summary
+```
+
+Raw events are not published or archived by this application. Retrieve supporting evidence through your existing CloudTrail ingestion or an authorized lookup. See [Splunk HEC JSON formatting](https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.6/get-data-with-http-event-collector/format-events-for-http-event-collector).

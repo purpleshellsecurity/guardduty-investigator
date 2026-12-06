@@ -40,4 +40,4 @@ cmd=( sam deploy
 [ "${#params[@]}" -gt 0 ] && cmd+=( --parameter-overrides "${params[@]}" )
 "${cmd[@]}"
 
-echo "==> done. Verdict envelopes land on the queue (stack output VerdictQueueUrl)."
+echo "==> done. Investigation records land on the queue (stack output VerdictQueueUrl)."
